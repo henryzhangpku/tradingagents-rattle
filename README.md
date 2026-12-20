@@ -1,72 +1,68 @@
 # TradingAgents in Rattle
 
-A partial port of the [TradingAgents research CLI](https://github.com/TauricResearch/TradingAgents/tree/1d94c9c3a81567987d56b14b093f98fa995b71cd). This revision uses a lead researcher and equity, macro, quant and risk specialists. It does not place orders.
+![TradingAgents in Rattle. The demo chart follows five synthetic closes from 100 to 110, 88, 99 and 105.](docs/assets/cover.png)
 
-The engine in [src/main.rt](src/main.rt) owns the model loop, task delegation, specialist tool permissions, budgets, evidence cache and citation checks. [src/metrics.rt](src/metrics.rt) implements the calculations. Both use [Rattle's Rust dialect](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/tests/dialect/README.md). A Rust host handles the terminal, HTTP/TLS, JSON, Markdown files and sessions. No Python is required.
+**How did an asset finish up 5% after a 20% drawdown?** Run a research team in your terminal, follow the evidence, and check the math yourself.
 
-## Try it locally
+[**Run the demo**](#run-the-demo) · [**Get 16 research prompts**](docs/prompts.md) · [**Explore the Rattle code**](#inside-the-rattle-engine) · [**Build guide**](docs/guide.md)
 
-Install a recent stable Rust toolchain (1.88+), Cargo and Make. The first build downloads dependencies. From this directory run
+This independent port of [Tauric Research’s TradingAgents](https://github.com/TauricResearch/TradingAgents) puts the multi-agent research loop and financial calculations in [Anthropic’s Rattle](https://github.com/anthropics/rattle). A Rust CLI connects the agents to language models and market data. It runs without Python and never places trades.
 
-```sh
-make test
-./tradingagents --demo
-./tradingagents --demo --json
-```
+## Run the demo
 
-The demo uses scripted model replies and synthetic prices. It exercises the same engine and pipes as live research. Expect a 5% return and a 20% drawdown. No API key is used. The integration test starts a loopback HTTP server.
-
-`make portable` and `make test` compile the .rt files with rustc after removing the dialect attribute and changing the file extension in build/portable. This checks behavior on macOS and other hosts. It gives no assurance about Rattle compilation or proofs. Both build paths replace build/research. Run the launcher directly after building to keep the selected engine.
-
-## Native Rattle build
-
-Use an x86-64 Linux host with AVX2 and the [upstream bootstrap instructions](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/README.md#building-from-source). The upstream estimate for bootstrapping is four to six hours on 12 cores with 32 GiB RAM. The Rust host also needs Cargo and a linker.
+You need Git, Make, and a recent stable [Rust toolchain](https://rustup.rs/) (1.88+). The first build downloads dependencies. The demo itself runs offline with synthetic prices and scripted model replies. **No API key required.**
 
 ```sh
-# From this project, after bootstrapping the compiler in a separate checkout
-export RATTLE_DIR=/absolute/path/to/rattle/rattle
-# RATTLE_DIR contains bootstrap.sh, library/ and build/rattle
-make test-native
-./tradingagents --demo
+git clone https://github.com/henryzhangpku/tradingagents-rattle.git
+cd tradingagents-rattle
+make demo
 ```
 
-[scripts/rattle.sh](scripts/rattle.sh) follows the upstream unproved build recipe. It compiles src/main.rt directly and fails if the native toolchain is missing. Native execution has not been tested on the development Mac. This is experimental software with no formal verification. Use a sandbox for native experiments with trusted fixtures. See [Rattle's threat model](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/docs/THREAT_MODEL.md).
+The lead asks the quant specialist to measure risk. The specialist loads five closing prices, then asks the engine to calculate returns and drawdown.
 
-## Research with a model
+| Question | Calculation | Result |
+| --- | --- | ---: |
+| Where did the series finish relative to its start? | 105 ÷ 100 − 1 | **+5%** |
+| How far did it fall from the highest prior close? | 88 ÷ 110 − 1 | **−20%** |
+| Can we estimate volatility here? | 4 returns available, 20 required | **Withheld** |
 
-Set TA_MODEL to a model available on your chosen provider. Optionally set TA_QUICK_MODEL for specialists. Configure one of the following in your shell.
+[See the actual JSON events](docs/demo.jsonl) or run `./tradingagents --demo --json` to capture them yourself.
 
-| Provider | Environment |
-| --- | --- |
-| OpenAI | OPENAI_API_KEY |
-| Anthropic Messages | TA_PROVIDER=anthropic and ANTHROPIC_API_KEY |
-| OpenAI-compatible server | TA_BASE_URL ending in /v1 and optionally TA_API_KEY |
+> **Build status** · The portable demo compiles the Rattle Rust dialect with `rustc`. It has passed on macOS and Ubuntu. The [native Rattle build](docs/guide.md#native-rattle-build) is experimental and unverified. Neither build establishes formal correctness.
 
-A custom endpoint receives the question, context and evidence. It never inherits OPENAI_API_KEY. Only use endpoints and local Markdown instructions you trust. Each step may incur provider charges. Yahoo Finance supplies quotes and adjusted daily closes where available. TAURIC_API_KEY enables additional read-only data requests for financials, profiles, estimates, holders, filings, news, market summaries and macro series. Data availability depends on provider access. No live credentials are bundled.
+## Ask your own research question
+
+[Configure a model](docs/guide.md#research-with-a-model) with OpenAI, Anthropic, or an OpenAI-compatible endpoint. Then try a question that uses only price history.
 
 ```sh
-./tradingagents --agents
-./tradingagents --skills
-./tradingagents -p "Compare the past year's returns and drawdowns for MSFT and SPY." --steps 20
-./tradingagents -p "Review the latest earnings for MSFT." --json --export report.md
-./tradingagents --session research.md
+./tradingagents -p "Compare MSFT and SPY over one year. Show
+return, worst drawdown and beta. Cite both histories." --steps 12
 ```
 
-In a session, /plan toggles planning. Ask a question, revise the plan with another prompt, then enter /run to execute. /new clears context and detaches the file. /export FILE saves Markdown to a new file. /exit quits. A one-off question with --plan only prints the proposed plan. A session file is plaintext and is appended after each turn. Up to 12,001 prior characters are sent with the next question. Source numbers are local to a turn.
+The lead can delegate to four specialists. Each gets its own brief and a limited set of tools.
 
-Set TA_SPECS to a directory with agents/*.md and skills/*/SKILL.md to extend or override built-ins. Follow the bundled front matter. The loader reads name, steps and an optional single-line tools list. The lead can delegate, specialists cannot. The default shared budget is 40 model calls, the lead can use up to 24, and specialist calls have individual caps of at most 20. Each HTTP request times out after 90 seconds. Exit status 3 indicates an exhausted turn budget.
+| Specialist | Try asking | Read the instructions |
+| --- | --- | --- |
+| Equity research | Did higher sales turn into higher operating cash flow? | [Equity](specs/agents/equity.md) |
+| Macro strategy | What changed at the short and long ends of the yield curve? | [Macro](specs/agents/macro.md) |
+| Quant research | How closely did two ETFs move on matching dates? | [Quant](specs/agents/quant.md) |
+| Risk analysis | How deep was the worst decline in a 60/40 portfolio? | [Risk](specs/agents/risk.md) |
 
-## Evidence and calculations
+**[Browse 16 copyable financial research prompts →](docs/prompts.md)** Each prompt links to its skill and lists the data it needs. Yahoo Finance provides price history where available. Company statements, news, and macro data require a Tauric key. Model and data providers may charge for requests.
 
-The host and engine exchange tab-separated lines with percent, tab, CR and LF escaped. Tool results stay inside a turn. The engine checks citation IDs against recorded sources and includes the underlying history sources for derived measures. It cannot determine whether a cited result supports a particular claim or guarantee every number has a citation. Review reports against the underlying data.
+## Inside the Rattle engine
 
-- RISK computes simple returns, peak-to-trough drawdown, sample volatility and Sharpe and Sortino ratios assuming 252 annual sessions and zero risk-free rate. Volatility and ratios require 20 observations of returns. Historical 95% VaR and expected shortfall require 100.
-- COMPARE aligns closing prices by date before computing correlation and beta. At least two matched returns with nonzero variance are required. Short samples are unreliable.
-- PORTFOLIO uses the intersection of dates and rebalances long-only weights each common session before costs. Use instruments in a common currency. No FX conversion is applied.
-- INDICATORS computes a simple moving average and Wilder RSI. DCF discounts a constant-growth explicit forecast and a perpetuity. CALC supports two finite numbers and a basic arithmetic operator.
+Follow one research turn through the source.
 
-## Scope and attribution
+1. [The engine](src/main.rt) chooses the next action from the model’s reply, enforces tool permissions and step limits, and records evidence.
+2. [The Rust adapters](host/providers.rs) send model requests and fetch market data. Credentials stay in the host.
+3. [The Rattle calculations](src/metrics.rt) compute returns, risk, correlation, beta, portfolio performance, technical indicators, and discounted cash flow.
+4. [The CLI](host/main.rs) prints the answer and numbered sources, streams JSON events, or writes a Markdown report.
 
-This is a working subset of the current TypeScript project. The full-screen interface, PDF export, account sync, login flows, streaming, all upstream providers, portfolio optimization, prediction markets and some other tools are outside this port. The original skill text may mention unavailable tools. The runtime catalog determines what can run. Provider adapters use a limited response parser and have not been tested with live accounts.
+To change how a specialist works, [add a Markdown agent or skill](docs/guide.md#custom-agents-and-skills). To change the math, start with the [calculation tests](src/tests.rt) and run `make test`.
 
-The four agent definitions and sixteen skills under specs/ are from Tauric Research's [upstream specs](https://github.com/TauricResearch/TradingAgents/tree/1d94c9c3a81567987d56b14b093f98fa995b71cd/specs). Copyright 2026 Tauric Research. The engine and adapters were rewritten for this project. See [Apache License 2.0](LICENSE).
+## Scope and credits
+
+This project ports a subset of the [TradingAgents TypeScript CLI](https://github.com/TauricResearch/TradingAgents/tree/1d94c9c3a81567987d56b14b093f98fa995b71cd). It’s independent of Tauric Research and Anthropic. The four agent definitions and sixteen skills come from Tauric Research under [Apache 2.0](LICENSE).
+
+The engine checks that cited IDs exist. You still need to check whether each source supports the claim. Live provider accounts and native compilation remain unverified. [Read the limitations and calculation assumptions](docs/guide.md#evidence-and-calculations).

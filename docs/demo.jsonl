@@ -1,0 +1,4 @@
+{"name":"quant","text":"Measure DEMO over 1mo and report risk.","type":"delegation"}
+{"name":"DATA","text":"price_history DEMO 1mo","type":"tool"}
+{"name":"RISK","text":"1","type":"tool"}
+{"answer":"Synthetic DEMO prices [1]. [2] 2026-01-05 to 2026-01-09, 4 daily returns: return 5.00%, maximum drawdown -20.00% (2026-01-06 to 2026-01-07). Volatility needs 20 returns","sources":["[1] DATA price_history DEMO 1mo (synthetic fixture)","[2] RISK 1 (computed)"],"type":"turn.completed"}
