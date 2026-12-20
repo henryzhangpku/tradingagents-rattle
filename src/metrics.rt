@@ -1,0 +1,313 @@
+#![dialect(Rust)]
+
+// Observations arrive sorted by trading date, with no forward filling.
+fn series(text: &str) -> Option<Vec<(&str, f64)>> {
+    let mut rows = Vec::new();
+    let mut last = "";
+    for pair in text.split_ascii_whitespace() {
+        let (date, raw) = pair.split_once('=')?;
+        let price = raw.parse::<f64>().ok()?;
+        if date <= last || !price.is_finite() || price <= 0.0 {
+            return None;
+        }
+        rows.push((date, price));
+        last = date;
+    }
+    if rows.len() < 2 { None } else { Some(rows) }
+}
+
+pub fn risk(text: &str) -> Option<String> {
+    let rows = series(text)?;
+    let mut peak = rows[0].1;
+    let mut peak_date = rows[0].0;
+    let mut start = peak_date;
+    let mut trough = start;
+    let mut drawdown = 0.0;
+    let mut mean = 0.0;
+    let mut variance = 0.0;
+    let mut returns = Vec::new();
+    let mut downside = 0.0;
+    for i in 1..rows.len() {
+        let (date, p) = rows[i];
+        if p > peak {
+            peak = p;
+            peak_date = date;
+        }
+        let loss = p / peak - 1.0;
+        if loss < drawdown {
+            drawdown = loss;
+            start = peak_date;
+            trough = date;
+        }
+        let r = p / rows[i - 1].1 - 1.0;
+        if !r.is_finite() {
+            return None;
+        }
+        returns.push(r);
+        if r < 0.0 {
+            downside += r * r;
+        }
+        let delta = r - mean;
+        mean += delta / i as f64;
+        variance += delta * (r - mean);
+    }
+    let n = rows.len() - 1;
+    let total = 100.0 * (rows[n].1 / rows[0].1 - 1.0);
+    if !variance.is_finite() || !total.is_finite() {
+        return None;
+    }
+    let mut report = format!(
+        "{} to {}, {} daily returns: return {:.2}%, maximum drawdown {:.2}% ({} to {})",
+        rows[0].0,
+        rows[n].0,
+        n,
+        total,
+        drawdown * 100.0,
+        start,
+        trough
+    );
+    if n >= 20 {
+        let vol = (252.0 * variance / (n - 1) as f64).sqrt();
+        if !vol.is_finite() {
+            return None;
+        }
+        report.push_str(&format!(
+            ", annualized sample volatility {:.2}% (252 sessions, zero risk-free rate)",
+            100.0 * vol
+        ));
+        if vol > 0.0 {
+            report.push_str(&format!(", Sharpe {:.3}", mean * 252.0 / vol));
+        }
+        if downside > 0.0 {
+            let sortino = mean * 252.0 / (252.0 * downside / n as f64).sqrt();
+            report.push_str(&format!(", Sortino {:.3}", sortino));
+        }
+    } else {
+        report.push_str(". Volatility needs 20 returns");
+    }
+    if n >= 100 {
+        returns.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        let k = (n + 19) / 20;
+        let mut tail = 0.0;
+        for i in 0..k {
+            tail += returns[i];
+        }
+        report.push_str(&format!(
+            ". Historical 95% one-day VaR {:.2}%, expected shortfall {:.2}% ({} worst days)",
+            -100.0 * returns[k - 1],
+            -100.0 * tail / k as f64,
+            k
+        ));
+    }
+    Some(report)
+}
+
+// Match price levels first so both returns span exactly the same dates.
+pub fn compare(left: &str, right: &str) -> Option<String> {
+    let a = series(left)?;
+    let b = series(right)?;
+    let (mut i, mut j, mut count) = (0, 0, 0);
+    let (mut x, mut y) = (0.0, 0.0);
+    let (mut mx, mut my, mut xx, mut yy, mut xy) = (0.0, 0.0, 0.0, 0.0, 0.0);
+    while i < a.len() && j < b.len() {
+        if a[i].0 < b[j].0 {
+            i += 1;
+        } else if a[i].0 > b[j].0 {
+            j += 1;
+        } else {
+            if count > 0 {
+                let u = a[i].1 / x - 1.0;
+                let v = b[j].1 / y - 1.0;
+                let dx = u - mx;
+                let dy = v - my;
+                mx += dx / count as f64;
+                my += dy / count as f64;
+                xx += dx * (u - mx);
+                yy += dy * (v - my);
+                xy += dx * (v - my);
+            }
+            x = a[i].1;
+            y = b[j].1;
+            count += 1;
+            i += 1;
+            j += 1;
+        }
+    }
+    if count < 3 || xx <= 0.0 || yy <= 0.0 {
+        return None;
+    }
+    let corr = xy / xx.sqrt() / yy.sqrt();
+    let beta = xy / yy;
+    if !corr.is_finite() || !beta.is_finite() {
+        return None;
+    }
+    Some(format!(
+        "{} matched returns: correlation {:.4}, beta vs second series {:.4}",
+        count - 1,
+        corr,
+        beta
+    ))
+}
+
+pub fn calc(args: &str) -> Option<String> {
+    let mut words = args.split_ascii_whitespace();
+    let x = words.next()?.parse::<f64>().ok()?;
+    let op = words.next()?;
+    let y = words.next()?.parse::<f64>().ok()?;
+    if words.next().is_some() || !x.is_finite() || !y.is_finite() {
+        return None;
+    }
+    let result = match op {
+        "+" => x + y,
+        "-" => x - y,
+        "*" => x * y,
+        "/" if y != 0.0 => x / y,
+        _ => return None,
+    };
+    if result.is_finite() {
+        Some(result.to_string())
+    } else {
+        None
+    }
+}
+
+// Latest simple moving average and Wilder RSI. A flat series has no direction.
+pub fn indicators(text: &str, period: usize) -> Option<String> {
+    let rows = series(text)?;
+    if period < 2 || period >= rows.len() {
+        return None;
+    }
+    let n = period as f64;
+    let (mut gain, mut loss, mut average) = (0.0, 0.0, 0.0);
+    for i in 1..rows.len() {
+        let change = rows[i].1 - rows[i - 1].1;
+        if i > period {
+            gain *= (n - 1.0) / n;
+            loss *= (n - 1.0) / n;
+        }
+        if change > 0.0 {
+            gain += change / n;
+        } else {
+            loss -= change / n;
+        }
+        if i >= rows.len() - period {
+            average += rows[i].1 / n;
+        }
+    }
+    if !average.is_finite() || !(gain + loss).is_finite() {
+        return None;
+    }
+    let rsi = if gain + loss == 0.0 {
+        50.0
+    } else {
+        100.0 * (gain / (gain + loss))
+    };
+    Some(format!(
+        "{}: {}-session SMA {:.4}, Wilder RSI {:.2}",
+        rows[rows.len() - 1].0,
+        period,
+        average,
+        rsi
+    ))
+}
+
+// Unlevered cash flow, a constant explicit growth rate, then perpetual growth.
+// All amounts must use the same currency and scale, including the share count.
+pub fn dcf(args: &str) -> Option<String> {
+    let mut fields = args.split_ascii_whitespace();
+    let cash = fields.next()?.parse::<f64>().ok()?;
+    let growth = fields.next()?.parse::<f64>().ok()?;
+    let years = fields.next()?.parse::<usize>().ok()?;
+    let discount = fields.next()?.parse::<f64>().ok()?;
+    let terminal = fields.next()?.parse::<f64>().ok()?;
+    let debt = fields.next()?.parse::<f64>().ok()?;
+    let shares = fields.next()?.parse::<f64>().ok()?;
+    for value in [cash, growth, discount, terminal, debt, shares] {
+        if !value.is_finite() {
+            return None;
+        }
+    }
+    if fields.next().is_some()
+        || cash <= 0.0
+        || growth <= -1.0
+        || years == 0
+        || years > 50
+        || terminal <= -1.0
+        || discount <= terminal
+        || discount <= 0.0
+        || shares <= 0.0
+    {
+        return None;
+    }
+    let mut discounted = cash;
+    let mut explicit = 0.0;
+    for _ in 0..years {
+        discounted *= (1.0 + growth) / (1.0 + discount);
+        explicit += discounted;
+    }
+    let residual = discounted * (1.0 + terminal) / (discount - terminal);
+    let enterprise = explicit + residual;
+    let equity = enterprise - debt;
+    let price = equity / shares;
+    if !enterprise.is_finite() || !equity.is_finite() || !price.is_finite() {
+        return None;
+    }
+    Some(format!(
+        "Scenario: explicit PV {:.2}, terminal PV {:.2}, enterprise {:.2}, equity {:.2}, value per share {:.4}",
+        explicit, residual, enterprise, equity, price
+    ))
+}
+
+// Daily rebalancing at target weights on the intersection of the input dates.
+pub fn portfolio(inputs: Vec<(&str, f64)>) -> Option<String> {
+    if inputs.len() < 2 || inputs.len() > 20 {
+        return None;
+    }
+    let mut holdings = Vec::new();
+    let mut total = 0.0;
+    for (text, weight) in inputs {
+        if !weight.is_finite() || weight <= 0.0 {
+            return None;
+        }
+        total += weight;
+        holdings.push((series(text)?, weight, 0usize, 0.0));
+    }
+    if (total - 1.0).abs() > 0.000001 {
+        return None;
+    }
+    let mut nav = 100.0;
+    let mut path = String::new();
+    let mut dates = Vec::new();
+    for (date, _) in &holdings[0].0 {
+        dates.push(*date);
+    }
+    for date in dates {
+        let mut matched = true;
+        for (rows, _, pos, _) in &mut holdings {
+            while *pos < rows.len() && rows[*pos].0 < date {
+                *pos += 1;
+            }
+            if *pos == rows.len() || rows[*pos].0 != date {
+                matched = false;
+                break;
+            }
+        }
+        if !matched {
+            continue;
+        }
+        let mut change = 0.0;
+        for (rows, weight, pos, previous) in &mut holdings {
+            let price = rows[*pos].1;
+            if *previous > 0.0 {
+                change += *weight * (price / *previous - 1.0);
+            }
+            *previous = price;
+        }
+        nav *= 1.0 + change;
+        path.push_str(&format!("{}={} ", date, nav));
+    }
+    Some(format!(
+        "Rebalanced each common session, before costs. {}",
+        risk(&path)?
+    ))
+}

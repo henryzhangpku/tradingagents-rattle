@@ -1,0 +1,74 @@
+#![dialect(Rust)]
+use super::*;
+
+#[test]
+fn rejects_missing_sources() {
+    assert_eq!(citations("[2] [1] [2]", 2), Some(vec![2, 1]));
+    assert_eq!(citations("[0]", 1), None);
+    assert_eq!(citations("[4]", 2), None);
+}
+
+#[test]
+fn measurements() {
+    let s = metrics::risk("a=100 b=110 c=88").unwrap();
+    assert!(s.contains("return -12.00%"));
+    assert!(s.contains("-20.00% (b to c)"));
+    assert!(s.contains("Volatility needs 20"));
+    assert!(metrics::risk("a=2 b=0 c=3").is_none());
+    assert!(metrics::risk("a=2 a=3 c=4").is_none());
+    assert!(metrics::risk("a=2 b=NaN c=4").is_none());
+}
+
+#[test]
+fn aligned_returns() {
+    let s = metrics::compare("a=100 b=120 c=99 d=108", "a=100 b=110 d=104.5").unwrap();
+    assert!(s.contains("correlation 1.0000"));
+    assert!(s.contains("beta vs second series 2.0000"));
+    assert!(metrics::compare("a=1 b=1 c=1", "a=1 b=2 c=4").is_none());
+}
+
+#[test]
+fn arithmetic() {
+    assert_eq!(metrics::calc("18 / 4"), Some("4.5".to_string()));
+    assert_eq!(metrics::calc("3 / 0"), None);
+    assert_eq!(metrics::calc("2 * 4 5"), None);
+}
+
+#[test]
+fn valuation_and_trend() {
+    assert!(
+        metrics::dcf("100 0 5 0.1 0 200 10")
+            .unwrap()
+            .contains("per share 80.0000")
+    );
+    assert!(metrics::dcf("100 0 5 0.1 0.1 200 10").is_none());
+    assert!(
+        metrics::indicators("a=1 b=2 c=3", 2)
+            .unwrap()
+            .contains("SMA 2.5000, Wilder RSI 100.00")
+    );
+}
+
+#[test]
+fn portfolio_calendar() {
+    let a = "a=100 b=90 c=110 d=121";
+    let b = "a=100 c=100 d=100";
+    assert!(
+        metrics::portfolio(vec![(a, 0.5), (b, 0.5)])
+            .unwrap()
+            .contains("return 10.25%")
+    );
+    assert!(metrics::portfolio(vec![(a, 0.2), (b, 0.5)]).is_none());
+}
+
+#[test]
+fn historical_tail() {
+    let mut rows = String::new();
+    for i in 100..201 {
+        let price = if i == 200 { 90 } else { 100 };
+        rows.push_str(&format!("{}={} ", i, price));
+    }
+    let report = metrics::risk(&rows).unwrap();
+    assert!(report.contains("volatility 15.87%"));
+    assert!(report.contains("expected shortfall 2.00%"));
+}
