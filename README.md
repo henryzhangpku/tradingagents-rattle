@@ -2,9 +2,11 @@
 
 ![TradingAgents in Rattle. The demo chart follows five synthetic closes from 100 to 110, 88, 99 and 105.](docs/assets/cover.png)
 
-**How did an asset finish up 5% after a 20% drawdown?** Run a research team in your terminal, follow the evidence, and check the math yourself.
+**How did an asset finish up 5% after a 20% drawdown?** Change one closing price and see what happens to risk while the return stays the same.
 
-[**Run the demo**](#run-the-demo) · [**Get 16 research prompts**](docs/prompts.md) · [**Explore the Rattle code**](#inside-the-rattle-engine) · [**Build guide**](docs/guide.md)
+[**Try it in your browser →**](https://henryzhangpku.github.io/tradingagents-rattle-demo/) · [**Run the CLI**](#run-the-demo) · [**Get 16 research prompts**](docs/prompts.md) · [**Explore the Rattle code**](#inside-the-rattle-engine) · [**Build guide**](docs/guide.md)
+
+The [free drawdown lab](https://henryzhangpku.github.io/tradingagents-rattle-demo/) runs the research loop and calculations locally in WebAssembly with scripted agent decisions. Pick a scenario or paste your daily closing prices. No installation, account, API key, or paid data required. [How the browser build works](web/README.md)
 
 This independent port of [Tauric Research’s TradingAgents](https://github.com/TauricResearch/TradingAgents) puts the multi-agent research loop and financial calculations in [Anthropic’s Rattle](https://github.com/anthropics/rattle). A Rust CLI connects the agents to language models and market data. It runs without Python and never places trades.
 
