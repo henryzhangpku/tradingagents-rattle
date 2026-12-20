@@ -15,3 +15,5 @@ What can a positive return hide? Move the third close, compare three scenarios o
 This independent experiment adapts the multi-agent financial research workflow of [Tauric Research’s TradingAgents](https://github.com/TauricResearch/TradingAgents). The research loop and calculations are written in the Rust dialect of [Anthropic’s Rattle](https://github.com/anthropics/rattle), compiled to WebAssembly with rustc. The browser uses scripted agent decisions and synthetic examples. It makes no live LLM calls and carries no formal verification or endorsement.
 
 This repository contains the static demo distribution. [Apache 2.0](LICENSE.txt). Space Grotesk and IBM Plex Mono are distributed under their respective [font licenses](fonts/).
+
+[Project source](https://github.com/henryzhangpku/tradingagents-rattle) · [Awesome Rattle Finance](https://github.com/henryzhangpku/awesome-rattle-finance) · [Explore more labs](https://henryzhangpku.github.io/awesome-rattle-finance/)
