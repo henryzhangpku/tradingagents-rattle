@@ -22,4 +22,4 @@ node web/test.mjs https://henryzhangpku.github.io/tradingagents-rattle-demo/
 
 ## Distribution boundary
 
-Only the contents of `web/site/` belong in the separate public Pages repository. Never push this repository's history to the demo remote. Keep the browser bridge, source, build environment, and any local sessions private. The downloadable WebAssembly binary is public and may be inspected by visitors.
+Only the contents of `web/site/` belong in the separate public Pages repository. Never push this repository's history to the demo remote. The bridge and source live in the main repository. Keep any local sessions and credentials private. The downloadable WebAssembly binary is public and may be inspected by visitors.

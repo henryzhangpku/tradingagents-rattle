@@ -68,3 +68,7 @@ To change how a specialist works, [add a Markdown agent or skill](docs/guide.md#
 This project ports a subset of the [TradingAgents TypeScript CLI](https://github.com/TauricResearch/TradingAgents/tree/1d94c9c3a81567987d56b14b093f98fa995b71cd). It’s independent of Tauric Research and Anthropic. The four agent definitions and sixteen skills come from Tauric Research under [Apache 2.0](LICENSE).
 
 The engine checks that cited IDs exist. You still need to check whether each source supports the claim. Live provider accounts and native compilation remain unverified. [Read the limitations and calculation assumptions](docs/guide.md#evidence-and-calculations).
+
+---
+
+Part of [Awesome Rattle Finance](https://github.com/henryzhangpku/awesome-rattle-finance) · [Explore the free browser labs](https://henryzhangpku.github.io/awesome-rattle-finance/)
