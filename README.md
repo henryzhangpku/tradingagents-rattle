@@ -32,6 +32,8 @@ The lead asks the quant specialist to measure risk. The specialist loads five cl
 
 > **Build status** · The portable demo compiles the Rattle Rust dialect with `rustc`. It has passed on macOS and Ubuntu. The [native Rattle build](docs/guide.md#native-rattle-build) is experimental and unverified. Neither build establishes formal correctness.
 
+> **Mathematical verification** · A separate [AnTT drawdown specification](verification/mathematical-drawdown/) has passed the official checker and an independent kernel recheck: maximum drawdown is bounded by 0–100% and cannot decrease when observations are appended. The checked arithmetic is integer basis points; this does not verify the native executable or the browser's floating-point calculation.
+
 ## Ask your own research question
 
 [Configure a model](docs/guide.md#research-with-a-model) with OpenAI, Anthropic, or an OpenAI-compatible endpoint. Then try a question that uses only price history.

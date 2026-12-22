@@ -1,0 +1,62 @@
+-- Exact integer-basis-point maximum drawdown model (positive loss magnitude).
+-- Prices are integer units in a common scale, chronological, without leverage or cash flows.
+from Prim.Native.Nat use max, ℕ, ◌*◌, ◌-◌, ◌/◌, ◌≤◌
+from native.Nat use sub-le, mul-le-mul_right, div-le_of_le-mul, le-max_left, max-le, le_refl, le_trans
+from std.List use List, [], ◌∷◌, ◌++◌
+from std.Path use refl, subst, sym, ◌≡◌
+
+abbrev pub State : Type 0
+State = ℕ × ℕ
+
+abbrev pub loss_bps : ℕ → ℕ → ℕ
+loss_bps peak close = ((peak - close) * 10000) / peak
+
+abbrev pub step : State → ℕ → State
+step s close = (max s.0 close, max s.1 (loss_bps (max s.0 close) close))
+
+abbrev pub finish : State → List ℕ → State
+finish s [] = s
+finish s (close ∷ rest) = finish (step s close) rest
+
+abbrev pub max_drawdown_bps : ℕ → List ℕ → ℕ
+max_drawdown_bps first rest = (finish (first, 0) rest).1
+
+pub loss_bounded : (peak close : ℕ) → loss_bps peak close ≤ 10000
+loss_bounded peak close = div-le_of_le-mul peak (mul-le-mul_right 10000 (sub-le peak close))
+
+pub step_monotonic : (s : State) (close : ℕ) → s.1 ≤ (step s close).1
+step_monotonic s close = le-max_left s.1 (loss_bps (max s.0 close) close)
+
+pub step_bounded : (s : State) (close : ℕ) → s.1 ≤ 10000 → (step s close).1 ≤ 10000
+step_bounded s close h = max-le h (loss_bounded (max s.0 close) close)
+
+pub finish_monotonic : (s : State) (rest : List ℕ) → s.1 ≤ (finish s rest).1
+finish_monotonic s [] = le_refl s.1
+finish_monotonic s (close ∷ rest) = le_trans (step_monotonic s close) (finish_monotonic (step s close) rest)
+
+pub finish_bounded : (s : State) (rest : List ℕ) → s.1 ≤ 10000 → (finish s rest).1 ≤ 10000
+finish_bounded s [] h = h
+finish_bounded s (close ∷ rest) h = finish_bounded (step s close) rest (step_bounded s close h)
+
+pub finish_append : (s : State) (xs ys : List ℕ) → finish s (xs ++ ys) ≡ finish (finish s xs) ys
+unfolding ◌++◌
+finish_append s [] ys = refl
+finish_append s (x ∷ xs) ys = finish_append (step s x) xs ys
+
+pub append_monotonic : (first : ℕ) (xs ys : List ℕ) → max_drawdown_bps first xs ≤ max_drawdown_bps first (xs ++ ys)
+append_monotonic first xs ys = subst (λ (s : State). max_drawdown_bps first xs ≤ s.1) (sym (finish_append (first, 0) xs ys)) (finish_monotonic (finish (first, 0) xs) ys)
+
+pub bounded : (first : ℕ) (rest : List ℕ) → max_drawdown_bps first rest ≤ 10000
+bounded first rest = finish_bounded (first, 0) rest omega
+
+pub rebound : max_drawdown_bps 100 (110 ∷ 88 ∷ 99 ∷ 105 ∷ []) ≡ 2000
+rebound = refl
+
+pub milder : max_drawdown_bps 100 (110 ∷ 99 ∷ 99 ∷ 105 ∷ []) ≡ 1000
+milder = refl
+
+pub monotonic_climb : max_drawdown_bps 100 (103 ∷ 104 ∷ 105 ∷ []) ≡ 0
+monotonic_climb = refl
+
+pub same_gain : ((105 - 100) * 10000) / 100 ≡ 500
+same_gain = refl
