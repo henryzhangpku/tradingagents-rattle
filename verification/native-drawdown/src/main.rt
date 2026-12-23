@@ -1,0 +1,86 @@
+#![targets("x86_64-linux")]
+
+// Exact (floored) loss in basis points. Close and peak share an integer price unit.
+// Bound 10^12 ensures a u64 multiplication by 10,000 cannot overflow.
+#[total]
+pub fn peak_after(peak: u64, close: u64) -> u64
+    requires { 0 < peak }
+    requires { peak ≤ 1000000000000 }
+    requires { close ≤ 1000000000000 }
+    ensures { result ≡ specs.larger peak close }
+    ensures { 0 < result }
+    ensures { result ≤ 1000000000000 }
+    ensures { close ≤ result }
+{
+    if peak < close { close } else { peak }
+}
+
+#[total]
+pub fn loss_bps(peak: u64, close: u64) -> u64
+    requires { 0 < peak }
+    requires { close ≤ peak }
+    requires { peak ≤ 1000000000000 }
+    ensures { result ≡ specs.loss_bps peak close }
+    ensures { result ≤ 10000 }
+{
+    ((peak - close) * 10000) / peak
+}
+
+// One chronological update; historical maximum drawdown never decreases.
+#[total]
+pub fn worst_after(peak: u64, old: u64, close: u64) -> u64
+    requires { 0 < peak }
+    requires { peak ≤ 1000000000000 }
+    requires { close ≤ 1000000000000 }
+    requires { old ≤ 10000 }
+    ensures { result ≡ specs.larger old (specs.loss_bps (specs.larger peak close) close) }
+    ensures { old ≤ result }
+    ensures { result ≤ 10000 }
+{
+    let p = peak_after(peak, close);
+    let loss = loss_bps(p, close);
+    if old < loss { loss } else { old }
+}
+
+#[total]
+pub fn rebound() -> u64
+    ensures { result ≡ 2000 }
+{
+    let d1 = worst_after(100, 0, 110);
+    let d2 = worst_after(110, d1, 88);
+    let d3 = worst_after(110, d2, 99);
+    worst_after(110, d3, 105)
+}
+
+#[total]
+pub fn milder() -> u64
+    ensures { result ≡ 1000 }
+{
+    let d1 = worst_after(100, 0, 110);
+    let d2 = worst_after(110, d1, 99);
+    let d3 = worst_after(110, d2, 99);
+    worst_after(110, d3, 105)
+}
+
+#[total]
+pub fn rounding_boundary() -> u64
+    ensures { result ≡ 33 }
+{
+    let d1 = worst_after(100000, 0, 99666);
+    worst_after(100000, d1, 99661)
+}
+
+#[total]
+pub fn tied_troughs() -> u64
+    ensures { result ≡ 1000 }
+{
+    let d1 = worst_after(100, 0, 120);
+    let d2 = worst_after(120, d1, 108);
+    let d3 = worst_after(120, d2, 120);
+    worst_after(120, d3, 108)
+}
+
+#[unconfined]
+fn main() {
+    println!("Synthetic maximum drawdown (basis points): {}, {}, {}, {}", rebound(), milder(), rounding_boundary(), tied_troughs());
+}

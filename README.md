@@ -30,9 +30,11 @@ The lead asks the quant specialist to measure risk. The specialist loads five cl
 
 [See the actual JSON events](docs/demo.jsonl) or run `./tradingagents --demo --json` to capture them yourself.
 
-> **Build status** · The portable demo compiles the Rattle Rust dialect with `rustc`. It has passed on macOS and Ubuntu. The [native Rattle build](docs/guide.md#native-rattle-build) is experimental and unverified. Neither build establishes formal correctness.
+> **Build status** · The portable demo compiles the Rattle Rust dialect with `rustc`. It has passed on macOS and Ubuntu. The [full native research-engine build](docs/guide.md#native-rattle-build) is experimental and unverified. Neither full engine build establishes formal correctness.
 
-> **Mathematical verification** · A separate [AnTT drawdown specification](verification/mathematical-drawdown/) has passed the official checker and an independent kernel recheck: maximum drawdown is bounded by 0–100% and cannot decrease when observations are appended. The checked arithmetic is integer basis points; this does not verify the native executable or the browser's floating-point calculation.
+> **Mathematical verification** · A separate [AnTT drawdown specification](verification/mathematical-drawdown/) has passed the official checker and an independent kernel recheck: maximum drawdown is bounded by 0–100% and cannot decrease when observations are appended. The checked arithmetic is integer basis points; this alone does not verify a native executable or the browser's floating-point calculation.
+
+> **Native example** · A separate [checked native Rattle drawdown update](verification/native-drawdown/) passed its contracts, four synthetic cases and a deliberately false postcondition test. The executable matches the verified verdict. This does not verify the full research engine or the browser calculation.
 
 ## Ask your own research question
 
